@@ -89,10 +89,21 @@
         if (p.y < -20) reset(p,false);
         const flick = 0.75 + Math.sin((t+p.f)*2.1) * 0.25;
         const py = p.y + scrollY * (p.v*0.03);
+        const alpha = Math.max(0,p.a*flick);
+
+        c.save();
+        c.translate(p.x, py);
+        c.rotate(-0.35 + Math.sin(t + p.f) * 0.12);
+        c.fillStyle = `rgba(${p._color},${alpha})`;
+        c.fillRect(-p.r*0.55, -p.r*0.55, p.r*1.1, p.r*1.1);
+        c.restore();
+
         c.beginPath();
-        c.fillStyle = `rgba(${p._color},${Math.max(0,p.a*flick)})`;
-        c.arc(p.x, py, p.r, 0, Math.PI*2);
-        c.fill();
+        c.strokeStyle = `rgba(${p._color},${alpha*0.55})`;
+        c.lineWidth = Math.max(0.5, p.r*0.22);
+        c.moveTo(p.x, py + p.r*0.2);
+        c.lineTo(p.x - 1.6, py + p.r*1.9);
+        c.stroke();
       }
 
       tcx.clearRect(0,0,w,h);
@@ -145,6 +156,47 @@
         requestAnimationFrame(td);
       };
       requestAnimationFrame(td);
+    }
+  }
+
+  // Home page live transaction + speed signal
+  if (location.pathname.endsWith('/index.html') || location.pathname === '/' || location.pathname.endsWith('/fogo-institutional-site/')) {
+    const txEl = document.getElementById('mainTxCount');
+    const tpsEl = document.getElementById('mainTps');
+    const fillEl = document.getElementById('mainSpeedFill');
+    if (txEl && tpsEl && fillEl) {
+      const rpc = async (method, params=[]) => {
+        const r = await fetch('https://mainnet.fogo.io',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+        return (await r.json()).result;
+      };
+      let liveTps = null;
+      const fmtCompact = (n) => n==null || !isFinite(n) ? '—' : Number(n).toLocaleString('en-US',{notation:'compact',maximumFractionDigits:2});
+      const fmtNum = (n) => n==null || !isFinite(n) ? '—' : Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+
+      const pull = async () => {
+        try {
+          const perf = await rpc('getRecentPerformanceSamples',[10]);
+          const samples = Array.isArray(perf)?perf:[];
+          const tx = samples.reduce((a,s)=>a+Number(s?.numTransactions||0),0);
+          const secs = samples.reduce((a,s)=>a+Number(s?.samplePeriodSecs||0),0);
+          const tps = tx&&secs ? tx/secs : null;
+          if (tps && isFinite(tps)) liveTps = tps;
+        } catch {}
+      };
+
+      const tick = () => {
+        if (liveTps) {
+          const tps = liveTps * (1 + Math.sin(Date.now()/420)*0.0055);
+          tpsEl.textContent = fmtNum(tps);
+          txEl.textContent = fmtCompact(tps*86400);
+          fillEl.style.width = `${Math.max(8, Math.min(100, (tps/250)*100))}%`;
+        }
+      };
+
+      pull();
+      tick();
+      setInterval(pull, 5000);
+      setInterval(tick, 1000);
     }
   }
 
