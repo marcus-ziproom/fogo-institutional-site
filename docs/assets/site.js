@@ -36,11 +36,17 @@
     const ember = document.createElement('canvas');
     ember.className = 'ember-canvas';
     document.body.prepend(ember);
+
+    const topo = document.createElement('canvas');
+    topo.className = 'topology-canvas';
+    document.body.prepend(topo);
+
     const v = document.createElement('div');
     v.className = 'bg-vignette';
     document.body.prepend(v);
 
     const c = ember.getContext('2d');
+    const tcx = topo.getContext('2d');
     const DPR = Math.min(2, window.devicePixelRatio || 1);
     let w=0,h=0,scrollY=0;
     const layers = [
@@ -49,6 +55,7 @@
       { count: isMobile ? 8 : 14, size:[3.8,7.5], speed:[0.55,0.95], alpha:[0.08,0.16], color:'255,145,90' },
     ];
     const particles = [];
+    const nodes = Array.from({length: isMobile ? 12 : 18}, () => ({x:Math.random(), y:Math.random(), vx:(Math.random()-.5)*0.00016, vy:(Math.random()-.5)*0.00016}));
     const rand=(a,b)=>a+Math.random()*(b-a);
     const reset=(p,top=false)=>{p.x=rand(0,w);p.y=top?rand(0,h):h+rand(0,h*.3);p.r=rand(...p._size);p.v=rand(...p._speed);p.a=rand(...p._alpha);p.f=Math.random()*1000};
 
@@ -56,7 +63,10 @@
       w=innerWidth;h=innerHeight;
       ember.width=w*DPR; ember.height=h*DPR;
       ember.style.width=w+'px'; ember.style.height=h+'px';
+      topo.width=w*DPR; topo.height=h*DPR;
+      topo.style.width=w+'px'; topo.style.height=h+'px';
       c.setTransform(DPR,0,0,DPR,0,0);
+      tcx.setTransform(DPR,0,0,DPR,0,0);
       particles.length=0;
       layers.forEach(L => {
         for(let i=0;i<L.count;i++){
@@ -84,6 +94,29 @@
         c.arc(p.x, py, p.r, 0, Math.PI*2);
         c.fill();
       }
+
+      tcx.clearRect(0,0,w,h);
+      for (const n of nodes){
+        n.x += n.vx; n.y += n.vy;
+        if (n.x < 0 || n.x > 1) n.vx *= -1;
+        if (n.y < 0 || n.y > 1) n.vy *= -1;
+      }
+      for (let i=0;i<nodes.length;i++){
+        for (let j=i+1;j<nodes.length;j++){
+          const a = nodes[i], b = nodes[j];
+          const dx = (a.x-b.x)*w, dy=(a.y-b.y)*h; const d = Math.hypot(dx,dy);
+          if (d < 220){
+            const alpha = (1 - d/220) * 0.25;
+            tcx.strokeStyle = `rgba(255,120,76,${alpha})`;
+            tcx.lineWidth = 1;
+            tcx.beginPath(); tcx.moveTo(a.x*w, a.y*h + scrollY*0.02); tcx.lineTo(b.x*w, b.y*h + scrollY*0.02); tcx.stroke();
+          }
+        }
+      }
+      for (const n of nodes){
+        tcx.beginPath(); tcx.fillStyle='rgba(255,145,92,.45)'; tcx.arc(n.x*w, n.y*h + scrollY*0.02, 1.7, 0, Math.PI*2); tcx.fill();
+      }
+
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
